@@ -67,14 +67,15 @@ fun SandhyaSeekhoApp() {
     var listeningMessage by remember { mutableStateOf("Tap the microphone and speak.") }
     val chat = remember {
         mutableStateListOf(
-            ChatLine(false, "Hello! I'm Sandhya AI. I can help you practise maths. Voice input and spoken replies are enabled.")
+            ChatLine(false, "नमस्ते! मैं संध्या एआई हूँ। मैं आपको गणित सीखने में मदद करूँगी।")
         )
     }
 
     val tts = remember {
         TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                // Use the device's default English voice where available.
+                val hindi = Locale("hi", "IN")
+                tts.setLanguage(hindi)
             }
         }
     }
@@ -85,21 +86,21 @@ fun SandhyaSeekhoApp() {
     fun answerLocally(message: String): String {
         val q = message.trim().lowercase(Locale.getDefault())
         return when {
-            q.isBlank() -> "Please type or say something."
-            q.contains("hello") || q == "hi" || q.contains("hey") ->
-                "Hello! What maths topic would you like to practise today?"
-            q.contains("addition") || q.contains("add") ->
-                "Addition means putting numbers together. For example, 3 plus 2 equals 5."
-            q.contains("subtract") || q.contains("minus") ->
-                "Subtraction means taking one number away from another. For example, 7 minus 4 equals 3."
-            q.contains("multiply") || q.contains("multiplication") || q.contains("times table") ->
-                "Multiplication is repeated addition. For example, 4 times 3 means 4 added three times, which equals 12."
-            q.contains("who are you") || q.contains("your name") ->
-                "I'm Sandhya AI, the learning assistant inside Sandhya Seekho."
-            q.contains("help") ->
-                "I can explain addition, subtraction and multiplication. You can also choose a topic and difficulty in the practice section."
+            q.isBlank() -> "कृपया कुछ लिखें या बोलें।"
+            q.contains("hello") || q == "hi" || q.contains("hey") || q.contains("नमस्ते") || q.contains("नमस्कार") ->
+                "नमस्ते! आज आप गणित का कौन-सा विषय सीखना चाहते हैं?"
+            q.contains("addition") || q.contains("add") || q.contains("जोड़") || q.contains("जमा") ->
+                "जोड़ का मतलब है संख्याओं को मिलाना। उदाहरण के लिए, तीन और दो को जोड़ने पर पाँच मिलता है।"
+            q.contains("subtract") || q.contains("minus") || q.contains("घटाना") ->
+                "घटाने का मतलब है एक संख्या में से दूसरी संख्या कम करना। उदाहरण के लिए, सात में से चार घटाने पर तीन मिलता है।"
+            q.contains("multiply") || q.contains("multiplication") || q.contains("times table") || q.contains("गुणा") ->
+                "गुणा बार-बार जोड़ने का आसान तरीका है। उदाहरण के लिए, चार गुणा तीन का उत्तर बारह है।"
+            q.contains("who are you") || q.contains("your name") || q.contains("तुम कौन") || q.contains("नाम") ->
+                "मैं संध्या एआई हूँ, संध्या सीखो ऐप की पढ़ाई में मदद करने वाली सहायक।"
+            q.contains("help") || q.contains("मदद") || q.contains("सहायता") ->
+                "मैं जोड़, घटाव और गुणा समझा सकती हूँ। अभ्यास वाले भाग में आप विषय और कठिनाई भी चुन सकते हैं।"
             else ->
-                "I heard you say: $message. I can currently answer basic maths-learning prompts locally. Full open-ended AI chat needs a secure AI backend, which is not connected yet."
+                "मैंने आपकी बात सुनी: $message। अभी मैं गणित से जुड़े कुछ सवालों के जवाब दे सकती हूँ। हर तरह की बातचीत के लिए सुरक्षित एआई बैकएंड जोड़ना बाकी है।"
         }
     }
 
@@ -109,7 +110,7 @@ fun SandhyaSeekhoApp() {
         chat.add(ChatLine(true, clean))
         val reply = answerLocally(clean)
         chat.add(ChatLine(false, reply))
-        tts.language = Locale.getDefault()
+        tts.language = Locale("hi", "IN")
         tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "sandhya-reply")
         chatInput = ""
     }
@@ -130,7 +131,8 @@ fun SandhyaSeekhoApp() {
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Sandhya AI")
             }
             speechLauncher.launch(intent)
@@ -238,7 +240,7 @@ fun SandhyaSeekhoApp() {
 
                 HorizontalDivider()
                 Text("Sandhya AI Assistant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Talk or type to your learning assistant.", style = MaterialTheme.typography.bodyMedium)
+                Text("अपने सहायक से हिंदी में बात करें या संदेश लिखें।", style = MaterialTheme.typography.bodyMedium)
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         chat.takeLast(8).forEach { line ->
@@ -272,7 +274,7 @@ fun SandhyaSeekhoApp() {
                     }
                 }
                 Text(
-                    "Voice recognition uses your device's speech service. Basic replies work locally; full open-ended AI chat requires a secure backend connection.",
+                    "हिंदी आवाज़ पहचान और बोलने के लिए आपके डिवाइस में हिंदी भाषा का speech service/voice data उपलब्ध होना चाहिए। सभी विषयों पर बातचीत के लिए सुरक्षित AI backend जोड़ना बाकी है।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
