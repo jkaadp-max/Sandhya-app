@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -24,6 +26,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import kotlin.random.Random
 
 enum class Operation(val label: String, val symbol: String) {
@@ -65,6 +70,7 @@ fun SandhyaSeekhoApp() {
     val context = LocalContext.current
     var chatInput by remember { mutableStateOf("") }
     var listeningMessage by remember { mutableStateOf("Tap the microphone and speak.") }
+    var isSending by remember { mutableStateOf(false) }
     val chat = remember {
         mutableStateListOf(
             ChatLine(false, "नमस्ते! मैं संध्या एआई हूँ। मैं आपको गणित सीखने में मदद करूँगी।")
@@ -85,13 +91,56 @@ fun SandhyaSeekhoApp() {
 
     fun sendMessage(message: String) {
         val clean = message.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || isSending) return
         chat.add(ChatLine(true, clean))
-        val reply = answerLocally(clean)
-        chat.add(ChatLine(false, reply))
-        tts.language = Locale("hi", "IN")
-        tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "sandhya-reply")
         chatInput = ""
+        isSending = true
+        listeningMessage = "Sandhya AI जवाब तैयार कर रही है…"
+
+        Thread {
+            var reply: String
+            var statusMessage: String
+            try {
+                val connection = (URL("https://jarvis-ai-backend-3aip.onrender.com/api/chat").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                try {
+                    val payload = JSONObject()
+                        .put("message", clean)
+                        .put("assistant", "sandhya-maths")
+                    connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val json = if (body.isNotBlank()) JSONObject(body) else JSONObject()
+                    if (code in 200..299 && json.optString("reply").isNotBlank()) {
+                        reply = json.getString("reply")
+                        statusMessage = "ऑनलाइन AI से जवाब मिला।"
+                    } else {
+                        val reason = json.optString("error").ifBlank { "सर्वर से जवाब नहीं मिला।" }
+                        reply = "अभी ऑनलाइन AI उपलब्ध नहीं है। $reason\n\nस्थानीय मदद: " + answerLocally(clean)
+                        statusMessage = "ऑनलाइन सेवा में समस्या है; स्थानीय गणित सहायता दी गई।"
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                reply = "संध्या AI सर्वर से कनेक्शन नहीं हो पाया। इंटरनेट जाँचें।\n\nस्थानीय मदद: " + answerLocally(clean)
+                statusMessage = "सर्वर से कनेक्शन नहीं हुआ; स्थानीय गणित सहायता दी गई।"
+            }
+
+            Handler(Looper.getMainLooper()).post {
+                chat.add(ChatLine(false, reply))
+                isSending = false
+                listeningMessage = statusMessage
+                tts.language = Locale("hi", "IN")
+                tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "sandhya-reply")
+            }
+        }.start()
     }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -234,7 +283,7 @@ fun SandhyaSeekhoApp() {
                                 )
                             }
                         }
-                        Text(listeningMessage, style = MaterialTheme.typography.bodySmall,
+                        Text(if (isSending) "जवाब तैयार हो रहा है…" else listeningMessage, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(
                             value = chatInput,
@@ -246,14 +295,14 @@ fun SandhyaSeekhoApp() {
                             OutlinedButton(onClick = { onMicTap() }, modifier = Modifier.weight(1f)) {
                                 Text("🎙 Speak")
                             }
-                            Button(onClick = { sendMessage(chatInput) }, modifier = Modifier.weight(1f)) {
+                            Button(onClick = { sendMessage(chatInput) }, enabled = !isSending, modifier = Modifier.weight(1f)) {
                                 Text("Send")
                             }
                         }
                     }
                 }
                 Text(
-                    "हिंदी आवाज़ पहचान और बोलने के लिए आपके डिवाइस में हिंदी भाषा का speech service/voice data उपलब्ध होना चाहिए। सभी विषयों पर बातचीत के लिए सुरक्षित AI backend जोड़ना बाकी है।",
+                    "हिंदी आवाज़ पहचान और बोलने के लिए आपके डिवाइस में हिंदी speech service/voice data उपलब्ध होना चाहिए। गणित के विस्तृत जवाब ऑनलाइन Sandhya AI सेवा से आते हैं।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
