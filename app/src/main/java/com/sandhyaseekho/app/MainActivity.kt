@@ -83,26 +83,7 @@ fun SandhyaSeekhoApp() {
         onDispose { tts.stop(); tts.shutdown() }
     }
 
-    fun answerLocally(message: String): String {
-        val q = message.trim().lowercase(Locale.getDefault())
-        return when {
-            q.isBlank() -> "कृपया कुछ लिखें या बोलें।"
-            q.contains("hello") || q == "hi" || q.contains("hey") || q.contains("नमस्ते") || q.contains("नमस्कार") ->
-                "नमस्ते! आज आप गणित का कौन-सा विषय सीखना चाहते हैं?"
-            q.contains("addition") || q.contains("add") || q.contains("जोड़") || q.contains("जमा") ->
-                "जोड़ का मतलब है संख्याओं को मिलाना। उदाहरण के लिए, तीन और दो को जोड़ने पर पाँच मिलता है।"
-            q.contains("subtract") || q.contains("minus") || q.contains("घटाना") ->
-                "घटाने का मतलब है एक संख्या में से दूसरी संख्या कम करना। उदाहरण के लिए, सात में से चार घटाने पर तीन मिलता है।"
-            q.contains("multiply") || q.contains("multiplication") || q.contains("times table") || q.contains("गुणा") ->
-                "गुणा बार-बार जोड़ने का आसान तरीका है। उदाहरण के लिए, चार गुणा तीन का उत्तर बारह है।"
-            q.contains("who are you") || q.contains("your name") || q.contains("तुम कौन") || q.contains("नाम") ->
-                "मैं संध्या एआई हूँ, संध्या सीखो ऐप की पढ़ाई में मदद करने वाली सहायक।"
-            q.contains("help") || q.contains("मदद") || q.contains("सहायता") ->
-                "मैं जोड़, घटाव और गुणा समझा सकती हूँ। अभ्यास वाले भाग में आप विषय और कठिनाई भी चुन सकते हैं।"
-            else ->
-                "मैंने आपकी बात सुनी: $message। अभी मैं गणित से जुड़े कुछ सवालों के जवाब दे सकती हूँ। हर तरह की बातचीत के लिए सुरक्षित एआई बैकएंड जोड़ना बाकी है।"
-        }
-    }
+    fun answerLocally(message: String): String = MathTutor.answer(message)
 
     fun sendMessage(message: String) {
         val clean = message.trim()
