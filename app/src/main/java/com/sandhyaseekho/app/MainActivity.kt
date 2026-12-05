@@ -1,8 +1,15 @@
 package com.sandhyaseekho.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,9 +18,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import java.util.Locale
 import kotlin.random.Random
 
 enum class Operation(val label: String, val symbol: String) {
@@ -37,6 +47,9 @@ class MainActivity : ComponentActivity() {
         setContent { SandhyaSeekhoApp() }
     }
 }
+
+data class ChatLine(val fromUser: Boolean, val text: String)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandhyaSeekhoApp() {
@@ -49,10 +62,103 @@ fun SandhyaSeekhoApp() {
     var score by remember { mutableIntStateOf(0) }
     var attempted by remember { mutableIntStateOf(0) }
 
+    val context = LocalContext.current
+    var chatInput by remember { mutableStateOf("") }
+    var listeningMessage by remember { mutableStateOf("Tap the microphone and speak.") }
+    val chat = remember {
+        mutableStateListOf(
+            ChatLine(false, "Hello! I'm Sandhya AI. I can help you practise maths. Voice input and spoken replies are enabled.")
+        )
+    }
+
+    val tts = remember {
+        TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                // Use the device's default English voice where available.
+            }
+        }
+    }
+    DisposableEffect(tts) {
+        onDispose { tts.stop(); tts.shutdown() }
+    }
+
+    fun answerLocally(message: String): String {
+        val q = message.trim().lowercase(Locale.getDefault())
+        return when {
+            q.isBlank() -> "Please type or say something."
+            q.contains("hello") || q == "hi" || q.contains("hey") ->
+                "Hello! What maths topic would you like to practise today?"
+            q.contains("addition") || q.contains("add") ->
+                "Addition means putting numbers together. For example, 3 plus 2 equals 5."
+            q.contains("subtract") || q.contains("minus") ->
+                "Subtraction means taking one number away from another. For example, 7 minus 4 equals 3."
+            q.contains("multiply") || q.contains("multiplication") || q.contains("times table") ->
+                "Multiplication is repeated addition. For example, 4 times 3 means 4 added three times, which equals 12."
+            q.contains("who are you") || q.contains("your name") ->
+                "I'm Sandhya AI, the learning assistant inside Sandhya Seekho."
+            q.contains("help") ->
+                "I can explain addition, subtraction and multiplication. You can also choose a topic and difficulty in the practice section."
+            else ->
+                "I heard you say: $message. I can currently answer basic maths-learning prompts locally. Full open-ended AI chat needs a secure AI backend, which is not connected yet."
+        }
+    }
+
+    fun sendMessage(message: String) {
+        val clean = message.trim()
+        if (clean.isEmpty()) return
+        chat.add(ChatLine(true, clean))
+        val reply = answerLocally(clean)
+        chat.add(ChatLine(false, reply))
+        tts.language = Locale.getDefault()
+        tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "sandhya-reply")
+        chatInput = ""
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            listeningMessage = "Heard: $spoken"
+            sendMessage(spoken)
+        } else {
+            listeningMessage = "I couldn't recognise that. Please try again."
+        }
+    }
+
+    fun startListening() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Sandhya AI")
+            }
+            speechLauncher.launch(intent)
+            listeningMessage = "Listening…"
+        } catch (_: Exception) {
+            listeningMessage = "Speech recognition is unavailable. Check that a speech service is installed."
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startListening()
+        else listeningMessage = "Microphone permission was denied. Allow it in Android Settings to use voice input."
+    }
+
+    fun onMicTap() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) startListening()
+        else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
     fun nextQuestion() {
         problem = makeProblem(operation, difficulty)
         answerText = ""; feedback = ""; showExplanation = false
     }
+
     MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF5B4BDB))) {
         Scaffold(topBar = { TopAppBar(title = {
             Column {
@@ -60,8 +166,10 @@ fun SandhyaSeekhoApp() {
                 Text("Learn maths, one question at a time", style = MaterialTheme.typography.labelMedium)
             }
         }) }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
@@ -94,8 +202,10 @@ fun SandhyaSeekhoApp() {
                     Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Solve this", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(12.dp))
-                        Text("${problem.left} ${problem.operation.symbol} ${problem.right} = ?",
-                            style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${problem.left} ${problem.operation.symbol} ${problem.right} = ?",
+                            style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold
+                        )
                         Spacer(Modifier.height(16.dp))
                         OutlinedTextField(value = answerText, onValueChange = {
                             answerText = it.filter { c -> c.isDigit() || c == '-' }.take(8)
@@ -114,8 +224,7 @@ fun SandhyaSeekhoApp() {
                         }, modifier = Modifier.fillMaxWidth()) { Text("Check answer") }
                         if (feedback.isNotBlank()) {
                             Spacer(Modifier.height(10.dp))
-                            Text(feedback, style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary)
+                            Text(feedback, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         if (showExplanation) {
                             Spacer(Modifier.height(8.dp))
@@ -126,12 +235,54 @@ fun SandhyaSeekhoApp() {
                 OutlinedButton(onClick = { nextQuestion() }, modifier = Modifier.fillMaxWidth()) {
                     Text("Next question")
                 }
+
+                HorizontalDivider()
+                Text("Sandhya AI Assistant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Talk or type to your learning assistant.", style = MaterialTheme.typography.bodyMedium)
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        chat.takeLast(8).forEach { line ->
+                            Surface(
+                                color = if (line.fromUser) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Text(
+                                    (if (line.fromUser) "You: " else "Sandhya AI: ") + line.text,
+                                    Modifier.fillMaxWidth().padding(10.dp)
+                                )
+                            }
+                        }
+                        Text(listeningMessage, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(
+                            value = chatInput,
+                            onValueChange = { chatInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Message Sandhya AI") }
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onMicTap() }, modifier = Modifier.weight(1f)) {
+                                Text("🎙 Speak")
+                            }
+                            Button(onClick = { sendMessage(chatInput) }, modifier = Modifier.weight(1f)) {
+                                Text("Send")
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Voice recognition uses your device's speech service. Basic replies work locally; full open-ended AI chat requires a secure backend connection.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text("Camera worksheet scanning is planned for a future update.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
+
 fun makeProblem(operation: Operation, difficulty: String): Problem {
     val max = when (difficulty) { "Medium" -> 50; "Hard" -> 100; else -> 10 }
     var a = Random.nextInt(1, max + 1)
