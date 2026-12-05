@@ -72,14 +72,12 @@ fun SandhyaSeekhoApp() {
     }
 
     val tts = remember {
-        TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val hindi = Locale("hi", "IN")
-                tts.setLanguage(hindi)
-            }
-        }
+        TextToSpeech(context) { }
     }
     DisposableEffect(tts) {
+        // Configure the engine after remember has created it; do not reference
+        // the tts variable from inside its own initializer.
+        tts.language = Locale("hi", "IN")
         onDispose { tts.stop(); tts.shutdown() }
     }
 
