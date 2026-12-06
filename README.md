@@ -1,11 +1,13 @@
 # Sandhya Seekho
 
-A beginner-friendly Android maths practice app for addition, subtraction and multiplication.
+Android maths practice app with Hindi/English tutor chat connected to the Sandhya Seekho API.
 
-## First release
-- Random practice questions
-- Answer checking
-- Step-by-step explanations
-- Difficulty levels and score tracking
+## Features
+- Addition, subtraction and multiplication practice
+- Easy, Medium and Hard levels
+- Answer checking and explanations
+- Maths tutor chat with Hindi speech output
+- Backend API connection
 
-Camera-based worksheet scanning is planned for a later release.
+## Build
+GitHub Actions builds a debug APK on pushes to `main`.
