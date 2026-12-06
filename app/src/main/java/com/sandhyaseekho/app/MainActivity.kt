@@ -101,7 +101,7 @@ fun SandhyaSeekhoApp() {
             var reply: String
             var statusMessage: String
             try {
-                val connection = (URL("https://jarvis-ai-backend-3aip.onrender.com/api/chat").openConnection() as HttpURLConnection).apply {
+                val connection = (URL("https://sandhya-seekho-api.onrender.com/api/chat").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
                     readTimeout = 60000
